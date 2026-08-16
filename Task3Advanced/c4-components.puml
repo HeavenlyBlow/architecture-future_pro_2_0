@@ -1,0 +1,99 @@
+@startuml
+title «Будущее 2.0» — платформа данных, C4: Component
+left to right direction
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam ArrowColor #555555
+
+actor "Бизнес-пользователь" as User
+actor "Data Product Owner" as Owner
+component "Доменные сервисы" as Domains <<External Container>>
+component "Legacy ACL" as LegacyACL <<External Container>> #EEEEEE
+database "Защищённое медицинское\nхранилище" as MedicalStore <<External Container>> #FDEDEC
+
+package "Событийная платформа" {
+  queue "Kafka" as Kafka <<Component>> #E8DAEF
+  component "Schema Registry" as SchemaRegistry <<Component>> #E8DAEF
+  queue "Retry / DLQ" as DLQ <<Component>> #E8DAEF
+}
+
+package "Контейнер обработки данных" {
+  component "Валидатор контрактов" as Validator <<Component>> #D6EAF8
+  component "Потоковая обработка\nFlink" as StreamProcessing <<Component>> #D6EAF8
+  component "Пакетные загрузки и CDC" as BatchIngestion <<Component>> #D6EAF8
+  component "Проверка качества" as Quality <<Component>> #D6EAF8
+  component "Карантин данных" as Quarantine <<Component>> #D6EAF8
+}
+
+package "Контейнер доменных продуктов данных" {
+  component "Реестр продуктов" as ProductRegistry <<Component>> #D5F5E3
+  component "Политики доступа" as PolicyEngine <<Component>> #D5F5E3
+  component "Сервис публикации" as Publisher <<Component>> #D5F5E3
+  database "Lakehouse\nS3 + Iceberg" as Lakehouse <<Component>> #D5F5E3
+}
+
+package "Контейнер каталога" {
+  component "Каталог метаданных" as Catalog <<Component>> #FCF3CF
+  component "Lineage" as Lineage <<Component>> #FCF3CF
+  component "Монитор SLA и качества" as SLA <<Component>> #FCF3CF
+}
+
+package "Контейнер запросов" {
+  component "SQL engine\nTrino" as SQL <<Component>> #FADBD8
+  component "Семантические модели\ndbt / Power BI datasets" as Semantic <<Component>> #FADBD8
+  component "Query API" as QueryAPI <<Component>> #FADBD8
+}
+
+package "Контейнер портала самообслуживания" {
+  component "Веб-интерфейс" as Web <<Component>> #E8DAEF
+  component "Поиск наборов данных" as Search <<Component>> #E8DAEF
+  component "Конструктор отчётов" as ReportBuilder <<Component>> #E8DAEF
+  component "Запрос доступа" as AccessRequest <<Component>> #E8DAEF
+  component "Аудит действий" as Audit <<Component>> #E8DAEF
+}
+
+component "IAM\nOIDC, RBAC/ABAC" as IAM <<External Container>>
+component "Power BI" as PowerBI <<External Container>>
+
+Domains --> Kafka : доменные события
+LegacyACL --> BatchIngestion : временный CDC / batch
+Kafka --> Validator
+Validator --> SchemaRegistry
+Validator --> StreamProcessing : схема допустима
+Validator --> DLQ : схема или обработка ошибочна
+BatchIngestion --> Quality
+StreamProcessing --> Quality
+Quality --> Quarantine : проверка не пройдена
+Quality --> Publisher : проверка пройдена
+Publisher --> Lakehouse
+Publisher --> ProductRegistry
+ProductRegistry --> Catalog
+Publisher --> Lineage
+Quality --> SLA
+
+Owner --> ProductRegistry : контракт, владелец, SLA
+Owner --> PolicyEngine : правила доступа
+User --> Web
+Web --> IAM
+Web --> Search
+Search --> Catalog
+Web --> ReportBuilder
+Web --> AccessRequest
+AccessRequest --> PolicyEngine
+PolicyEngine --> IAM : роли и атрибуты
+ReportBuilder --> QueryAPI
+QueryAPI --> PolicyEngine : авторизация запроса
+QueryAPI --> Semantic
+Semantic --> SQL
+SQL --> Lakehouse
+PowerBI --> QueryAPI
+Web --> Audit
+QueryAPI --> Audit
+
+note right of MedicalStore
+  Прямого потока нет: карты, снимки и результаты
+  исследований исключены из аналитики.
+end note
+@enduml

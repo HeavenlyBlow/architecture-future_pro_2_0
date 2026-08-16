@@ -1,0 +1,71 @@
+@startuml
+title «Будущее 2.0» — схема bounded contexts
+left to right direction
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam ArrowColor #555555
+skinparam package {
+  BackgroundColor #F8F9FA
+  BorderColor #777777
+}
+
+package "Медицинский домен" {
+  component "Реестр пациентов\n<<Bounded Context>>" as Patients #D6EAF8
+  component "Клиническая работа\n<<Bounded Context>>" as Clinical #D6EAF8
+  component "ИИ-диагностика\n<<Bounded Context>>" as AI #D6EAF8
+}
+
+package "Управление клиниками" {
+  component "Пациентский поток\n<<Bounded Context>>" as Flow #D5F5E3
+}
+
+package "Финансовый домен" {
+  component "Банковские продукты\n<<Bounded Context>>" as Banking #FCF3CF
+}
+
+package "Новые направления" {
+  component "Фармацевтика\n<<Bounded Context>>" as Pharmacy #FADBD8
+  component "Медицинские устройства\n<<Bounded Context>>" as Devices #FADBD8
+}
+
+package "Данные и аналитика" {
+  component "Доменные продукты данных\n<<Bounded Context>>" as DataProducts #E8DAEF
+}
+
+component "ACL легаси-интеграций" as ACL #EEEEEE
+database "DWH / Camel\n<<Legacy>>" as Legacy #EEEEEE
+
+Patients --> Flow : PatientRegistered
+Flow --> Clinical : VisitStarted
+Clinical --> AI : AIStudyRequested\n+защищённая ссылка на данные
+AI --> Clinical : AIStudyCompleted\n+результат через защищённый API
+Clinical --> Pharmacy : PrescriptionIssued
+Devices --> Clinical : DeviceAlertRaised
+Devices --> Flow : DeviceStatusChanged
+
+Patients --> DataProducts : PatientRegistered\nразрешённые атрибуты
+Flow --> DataProducts : AppointmentScheduled, VisitClosed
+Banking --> DataProducts : CreditAgreementCreated, PaymentReceived
+Pharmacy --> DataProducts : MedicineDispensed
+Devices --> DataProducts : агрегированная телеметрия
+Clinical --> DataProducts : только факт оказания услуги\nбез карт, диагнозов и исследований
+
+Legacy --> ACL
+ACL --> Patients : перевод легаси-модели
+ACL --> Flow : перевод легаси-модели
+ACL --> Banking : перевод легаси-модели
+
+note bottom of Clinical
+  Медицинские карты, истории болезни,
+  снимки и результаты исследований
+  не передаются в аналитический контур.
+end note
+
+note bottom of DataProducts
+  Каждый домен владеет своим продуктом данных,
+  контрактом, качеством и правилами доступа.
+end note
+@enduml
+
