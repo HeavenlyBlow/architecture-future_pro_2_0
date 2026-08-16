@@ -1,0 +1,130 @@
+@startuml
+title «Будущее 2.0» — целевая архитектура, C4: Container
+left to right direction
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam ArrowColor #555555
+skinparam package {
+  BackgroundColor #FAFAFA
+  BorderColor #777777
+}
+
+actor "Бизнес-пользователь" as BusinessUser
+actor "Оператор клиники" as Operator
+actor "Врач" as Doctor
+actor "Data Product Owner" as DPO
+
+cloud "Новые регионы и партнёры" as External {
+  component "Фармацевтические системы" as ExternalPharma
+  component "Медицинские устройства" as ExternalDevices
+}
+
+package "Облако «Будущее 2.0» — несколько зон доступности" {
+  component "Операционный веб-интерфейс\nReact, замена PowerBuilder" as OperationsUI <<Container>> #D6EAF8
+  component "API Gateway\nREST / gRPC" as Gateway <<Container>> #D6EAF8
+  component "IAM\nOIDC, RBAC/ABAC" as IAM <<Container>> #D6EAF8
+
+  package "Доменные приложения" {
+    component "Реестр пациентов\nJava / Golang" as Patients <<Container>> #D5F5E3
+    component "Пациентский поток\nJava / Golang" as Flow <<Container>> #D5F5E3
+    component "Клиническая система\nJava" as Clinical <<Container>> #D5F5E3
+    component "ИИ-диагностика\nPython" as AI <<Container>> #D5F5E3
+    component "Банковские продукты\nGolang / Java" as Banking <<Container>> #FCF3CF
+    component "Фармацевтика\nJava" as Pharmacy <<Container>> #FADBD8
+    component "Платформа устройств\nGolang" as Devices <<Container>> #FADBD8
+    database "БД доменов\nPostgreSQL, отдельная БД на контекст" as DomainDB <<Container>>
+    database "Защищённое медицинское\nобъектное хранилище" as MedicalStore <<Container>> #FDEDEC
+  }
+
+  package "Событийная платформа" {
+    queue "Kafka\nдоменные топики" as Kafka <<Container>> #E8DAEF
+    component "Schema Registry" as Registry <<Container>> #E8DAEF
+    queue "Retry / DLQ" as DLQ <<Container>> #E8DAEF
+  }
+
+  package "Платформа данных и самообслуживания" {
+    component "Потоковая и пакетная обработка\nFlink + dbt" as Processing <<Container>> #D4EFDF
+    database "Lakehouse\nS3 + Iceberg" as Lakehouse <<Container>> #D4EFDF
+    component "Доменные продукты данных" as Products <<Container>> #D4EFDF
+    component "Каталог, качество и lineage\nOpenMetadata" as Catalog <<Container>> #D4EFDF
+    component "SQL и семантический слой\nTrino + dbt" as Query <<Container>> #D4EFDF
+    component "Портал самообслуживания\nWeb application" as Portal <<Container>> #D4EFDF
+    component "Power BI" as BI <<Container>> #D4EFDF
+  }
+
+  component "Наблюдаемость и аудит\nOpenTelemetry, метрики и логи" as Observability <<Container>> #EEEEEE
+
+  package "Совместимость на время миграции" {
+    component "Антикоррупционный слой" as ACL <<Container>> #EEEEEE
+    component "Apache Camel ESB\n<<выводится>>" as Camel <<Legacy>> #EEEEEE
+    database "SQL Server 2008 DWH\n<<выводится>>" as DWH <<Legacy>> #EEEEEE
+    component "PowerBuilder\n<<заменяется>>" as PowerBuilder <<Legacy>> #EEEEEE
+  }
+}
+
+BusinessUser --> Portal : поиск данных, свой отчёт
+DPO --> Catalog : владелец, контракт, SLA
+Operator --> OperationsUI : работа с пациентским потоком
+Doctor --> OperationsUI : клиническая работа
+OperationsUI --> Gateway : API
+OperationsUI --> IAM : вход и права
+Gateway --> IAM : аутентификация и права
+Gateway --> Patients
+Gateway --> Flow
+Gateway --> Clinical
+Gateway --> Banking
+
+Patients --> DomainDB
+Flow --> DomainDB
+Clinical --> DomainDB
+Banking --> DomainDB
+Pharmacy --> DomainDB
+Devices --> DomainDB
+Clinical --> MedicalStore : карты и исследования
+AI --> MedicalStore : защищённый доступ к снимкам
+Clinical --> AI : запрос / получение результата
+
+Patients --> Kafka : разрешённые события
+Flow --> Kafka : события пациентского потока
+Clinical --> Kafka : события без мед. содержания
+AI --> Kafka : статус исследования
+Banking --> Kafka : финансовые события
+Pharmacy --> Kafka : события выдачи
+Devices --> Kafka : телеметрия и тревоги
+ExternalPharma --> Pharmacy : API / события
+ExternalDevices --> Devices : mTLS / события
+Kafka --> Registry : проверка схем
+Kafka --> DLQ : ошибочные сообщения
+Kafka --> Processing : near-real-time
+Processing --> Products : проверка качества
+Products --> Lakehouse : доменные наборы
+Products --> Catalog : метаданные и SLA
+Portal --> Catalog : поиск и описание
+Portal --> Query : конструктор отчётов
+BI --> Query : готовые отчёты
+Query --> Lakehouse : SQL
+Portal --> IAM : проверка доступа
+BI --> IAM : проверка доступа
+
+PowerBuilder --> DWH
+DWH --> ACL : CDC / пакетный экспорт
+Camel --> ACL : старые маршруты
+ACL --> Kafka : события совместимости
+
+Kafka --> Observability
+Processing --> Observability
+Gateway --> Observability
+
+note bottom of MedicalStore
+  Медицинские карты, истории болезни, снимки
+  и результаты исследований не копируются в Lakehouse.
+end note
+
+note bottom of ACL
+  К концу трёхлетнего горизонта легаси не находится
+  на критическом пути. После переноса последнего потребителя
+  DWH, Camel и PowerBuilder отключаются.
+end note
+@enduml

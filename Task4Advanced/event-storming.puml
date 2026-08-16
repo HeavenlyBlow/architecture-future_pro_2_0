@@ -1,0 +1,79 @@
+@startuml
+title «Будущее 2.0» — основные событийные цепочки
+left to right direction
+
+skinparam shadowing false
+skinparam rectangle {
+  RoundCorner 8
+  BorderColor #555555
+}
+
+rectangle "Оператор\n<<Actor>>" as Operator #F5F5F5
+rectangle "Зарегистрировать\nпациента\n<<Command>>" as Register #D6EAF8
+rectangle "Пациент зарегистрирован\nPatientRegistered\n<<Event>>" as PatientRegistered #F8C471
+rectangle "Создать запись\nна приём\n<<Command>>" as Schedule #D6EAF8
+rectangle "Приём запланирован\nAppointmentScheduled\n<<Event>>" as AppointmentScheduled #F8C471
+
+Operator --> Register
+Register --> PatientRegistered
+PatientRegistered --> Schedule : политика пациентского потока
+Schedule --> AppointmentScheduled
+
+rectangle "Врач\n<<Actor>>" as Doctor #F5F5F5
+rectangle "Запросить анализ ИИ\n<<Command>>" as RequestAI #D6EAF8
+rectangle "Исследование ИИ запрошено\nAIStudyRequested\n<<Event>>" as AIRequested #F8C471
+rectangle "Выполнить анализ\n<<Command>>" as RunAI #D6EAF8
+rectangle "Исследование ИИ завершено\nAIStudyCompleted\n<<Event>>" as AICompleted #F8C471
+rectangle "Прикрепить результат к карте\n<<Policy / Command>>" as AttachResult #E8DAEF
+
+Doctor --> RequestAI
+RequestAI --> AIRequested
+AIRequested --> RunAI : подписчик: ИИ-диагностика
+RunAI --> AICompleted
+AICompleted --> AttachResult : подписчик: клиническая работа
+
+rectangle "Оформить назначение\n<<Command>>" as Prescribe #D6EAF8
+rectangle "Назначение выписано\nPrescriptionIssued\n<<Event>>" as PrescriptionIssued #F8C471
+rectangle "Зарезервировать препарат\n<<Policy / Command>>" as ReserveMedicine #E8DAEF
+rectangle "Препарат выдан\nMedicineDispensed\n<<Event>>" as MedicineDispensed #F8C471
+
+Doctor --> Prescribe
+Prescribe --> PrescriptionIssued
+PrescriptionIssued --> ReserveMedicine : подписчик: фармацевтика
+ReserveMedicine --> MedicineDispensed
+
+rectangle "Сотрудник банка\n<<Actor>>" as BankEmployee #F5F5F5
+rectangle "Оформить кредит\n<<Command>>" as CreateCredit #D6EAF8
+rectangle "Кредитный договор создан\nCreditAgreementCreated\n<<Event>>" as CreditCreated #F8C471
+
+BankEmployee --> CreateCredit
+CreateCredit --> CreditCreated
+
+rectangle "Медицинское устройство\n<<Actor>>" as Device #F5F5F5
+rectangle "Принять телеметрию\n<<Command>>" as ReceiveTelemetry #D6EAF8
+rectangle "Телеметрия устройства получена\nDeviceTelemetryReceived\n<<Event>>" as TelemetryReceived #F8C471
+rectangle "Выявить отклонение\n<<Policy>>" as DetectAlert #E8DAEF
+rectangle "Тревога устройства создана\nDeviceAlertRaised\n<<Event>>" as AlertRaised #F8C471
+
+Device --> ReceiveTelemetry
+ReceiveTelemetry --> TelemetryReceived
+TelemetryReceived --> DetectAlert
+DetectAlert --> AlertRaised
+
+rectangle "Обновить разрешённые\nпродукты данных\n<<Policy>>" as UpdateProducts #D5F5E3
+rectangle "Уведомить клинику\n<<Policy>>" as NotifyClinic #D5F5E3
+
+PatientRegistered --> UpdateProducts
+AppointmentScheduled --> UpdateProducts
+MedicineDispensed --> UpdateProducts
+CreditCreated --> UpdateProducts
+TelemetryReceived --> UpdateProducts : агрегированные данные
+AlertRaised --> NotifyClinic : подписчик: пациентский поток
+
+note bottom of AICompleted
+  Событие содержит статус и идентификатор исследования,
+  но не снимок, диагноз или результат. Результат забирает
+  клиническая система через защищённый API.
+end note
+@enduml
+
